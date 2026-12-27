@@ -1,13 +1,18 @@
 import { BLESSINGS_CATALOG } from '../data/blessings';
 import { GameEngine } from '../game/gameEngine';
-import { BlessingId, GamePhase, GameStateSnapshot } from '../game/types';
+import { BlessingId, Difficulty, GamePhase, GameStateSnapshot } from '../game/types';
 import { Locale, TRANSLATIONS } from '../i18n/translations';
+import { downloadKeepsakePng } from '../rendering/keepsakeCard';
+import { TouchControls } from './touchControls';
 
 export class UIController {
   private game: GameEngine;
+  private touchControls: TouchControls;
   private lastPhase: GamePhase | null = null;
   private lastDraftKey = '';
+  private lastBlessingKey = '';
   private lastLocale: Locale = 'en';
+  private lastSnapshot: GameStateSnapshot;
 
   // Containers
   private hudLayer = this.el<HTMLDivElement>('hud-layer');
@@ -22,12 +27,14 @@ export class UIController {
   private controlsDialog = this.el<HTMLDialogElement>('controls-dialog');
   private pauseDialog = this.el<HTMLDialogElement>('pause-dialog');
 
-  constructor(game: GameEngine) {
+  constructor(game: GameEngine, touchControls: TouchControls) {
     this.game = game;
+    this.touchControls = touchControls;
+    this.lastSnapshot = game.getSnapshot();
     this.installLightDismissFallback();
     this.bindUIEvents();
     this.applyLocaleStrings();
-    this.sync(game.getSnapshot());
+    this.sync(this.lastSnapshot);
   }
 
   private el<T extends HTMLElement>(id: string): T {
@@ -37,7 +44,7 @@ export class UIController {
   }
 
   /**
-   * Progressive fallback for browsers (e.g., Safari) lacking native `dialog[closedby="any"]`.
+   * Progressive fallback for browsers lacking native `dialog[closedby="any"]`.
    */
   private installLightDismissFallback(): void {
     if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -58,7 +65,6 @@ export class UIController {
   }
 
   private bindUIEvents(): void {
-    // Title screen CTA buttons
     this.el('btn-play-campaign').addEventListener('click', () => {
       this.game.audio.unlock();
       this.game.startNewRun('campaign');
@@ -72,6 +78,15 @@ export class UIController {
     });
     this.el('btn-open-controls').addEventListener('click', () => {
       this.openControls();
+    });
+
+    // Difficulty selectors (Title screen & Pause dialog)
+    document.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const diff = btn.dataset.diff as Difficulty;
+        this.game.setDifficulty(diff);
+        this.updateDifficultyPills();
+      });
     });
 
     // Language switchers
@@ -108,7 +123,7 @@ export class UIController {
       this.game.dismissTutorial();
     });
 
-    // End screen actions
+    // End screen actions + Keepsake PNG download!
     this.el('btn-end-replay').addEventListener('click', () => {
       this.game.audio.unlock();
       this.game.startNewRun('campaign');
@@ -120,12 +135,26 @@ export class UIController {
     this.el('btn-end-menu').addEventListener('click', () => {
       this.game.returnToTitle();
     });
+    this.el('btn-end-keepsake').addEventListener('click', () => {
+      const snap = this.lastSnapshot;
+      const rank = this.computeRank(snap.stats.score, snap.phase === 'victory');
+      downloadKeepsakePng(snap, this.game.locale, rank);
+      const btn = this.el('btn-end-keepsake');
+      const t = TRANSLATIONS[this.game.locale];
+      btn.textContent = `✓ ${t.endScreen.keepsakeSaved}`;
+      setTimeout(() => {
+        btn.textContent = `🖼 ${TRANSLATIONS[this.game.locale].endScreen.downloadKeepsake}`;
+      }, 2200);
+    });
 
     // Settings inside Pause dialog
     const musicSlider = this.el<HTMLInputElement>('set-music-vol');
     const sfxSlider = this.el<HTMLInputElement>('set-sfx-vol');
     const shakeToggle = this.el<HTMLInputElement>('set-reduced-shake');
     const beatToggle = this.el<HTMLInputElement>('set-beat-guide');
+
+    shakeToggle.checked = this.game.settings.reducedShake;
+    beatToggle.checked = this.game.settings.showBeatGuide;
 
     musicSlider.addEventListener('input', () => {
       this.game.audio.unlock();
@@ -142,7 +171,7 @@ export class UIController {
       this.game.settings.showBeatGuide = beatToggle.checked;
     });
 
-    // Pause dialog close handler (read and reset returnValue per Modern Web Guidance)
+    // Pause dialog close handler
     this.pauseDialog.addEventListener('close', () => {
       const action = this.pauseDialog.returnValue;
       this.pauseDialog.returnValue = '';
@@ -154,12 +183,10 @@ export class UIController {
       } else if (action === 'quit') {
         this.game.returnToTitle();
       } else if (this.game.phase === 'paused') {
-        // Resume on Resume button OR native Esc dismissal
         this.game.togglePause();
       }
     });
 
-    // Codex close resets returnValue; if opened from pause, reopen pause modal cleanly
     this.codexDialog.addEventListener('close', () => {
       this.codexDialog.returnValue = '';
       if (this.game.phase === 'paused' && !this.pauseDialog.open) {
@@ -171,10 +198,20 @@ export class UIController {
       this.controlsDialog.returnValue = '';
     });
 
-    // Prevent cancelling mandatory Blessing Draft with Esc
+    // Mandatory Blessing Draft: prevent Esc cancel & support 1 / 2 / 3 quick selection!
     this.draftDialog.addEventListener('cancel', (e) => {
       if (this.game.phase === 'draft') {
         e.preventDefault();
+      }
+    });
+    this.draftDialog.addEventListener('keydown', (e) => {
+      if (this.game.phase !== 'draft') return;
+      const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : -1;
+      if (idx >= 0 && idx < this.game.draftChoices.length) {
+        e.preventDefault();
+        const picked = this.game.draftChoices[idx];
+        if (this.draftDialog.open) this.draftDialog.close();
+        this.game.selectBlessing(picked);
       }
     });
     this.draftDialog.addEventListener('close', () => {
@@ -203,16 +240,27 @@ export class UIController {
     this.el('hud-mute-btn').textContent = muted ? '✕' : '♫';
   }
 
+  private updateDifficultyPills(): void {
+    const t = TRANSLATIONS[this.game.locale];
+    const current = this.game.difficulty;
+    document.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((btn) => {
+      const d = btn.dataset.diff as Difficulty;
+      btn.textContent = t.difficulty[d].label;
+      btn.classList.toggle('is-active', d === current);
+    });
+    this.el('title-diff-hint').textContent = t.difficulty[current].hint;
+  }
+
   public applyLocaleStrings(): void {
     const t = TRANSLATIONS[this.game.locale];
     this.lastLocale = this.game.locale;
     document.documentElement.lang = this.game.locale;
 
-    // Title Screen
     this.el('title-unesco-badge').textContent = t.unescoBadge;
     this.el('title-heading').textContent = t.title;
     this.el('title-subtitle').textContent = t.subtitle;
     this.el('title-tagline').textContent = t.tagline;
+    this.el('title-diff-label').textContent = t.menu.difficultyLabel;
     this.el('btn-play-campaign').textContent = t.menu.playCampaign;
     this.el('btn-play-endless').textContent = t.menu.playEndless;
     this.el('btn-open-codex').textContent = `📖 ${t.menu.codex}`;
@@ -221,14 +269,12 @@ export class UIController {
     this.el('hud-lang-btn').textContent = this.game.locale.toUpperCase();
     this.el('pause-lang-btn').textContent = t.langLabel;
 
-    // HUD labels
     this.el('hud-bonfire-label').textContent = t.hud.bonfire;
     this.el('hud-thaw-label').textContent = t.hud.thaw;
     this.el('hud-score-label').textContent = t.hud.score;
-    this.el('hud-boss-name').textContent = `${t.hud.bossName} · ${t.hud.bossSubtitle}`;
+    this.el('hud-kolo-label').textContent = t.hud.koloFrenzy;
     this.el('tutorial-skip-btn').textContent = t.tutorial.skip;
 
-    // Instrument dock
     this.el('key-kereplo').textContent = t.instruments.kereplo.key;
     this.el('name-kereplo').textContent = t.instruments.kereplo.name;
     this.el('sub-kereplo').textContent = t.instruments.kereplo.short;
@@ -244,7 +290,6 @@ export class UIController {
     this.el('name-dash').textContent = t.instruments.dash.name;
     this.el('sub-dash').textContent = t.instruments.dash.short;
 
-    // Draft & Pause & Codex static headings
     this.el('draft-kicker').textContent = t.draft.actComplete;
     this.el('draft-title').textContent = t.draft.heading;
     this.el('draft-sub').textContent = t.draft.subheading;
@@ -259,6 +304,7 @@ export class UIController {
     this.el('set-sfx-lbl').textContent = t.pause.sfxVolume;
     this.el('set-shake-lbl').textContent = t.pause.reducedShake;
     this.el('set-beat-lbl').textContent = t.pause.showBeatGuide;
+    this.el('set-diff-lbl').textContent = t.pause.difficulty;
     this.el('set-lang-lbl').textContent = t.pause.language;
 
     this.el('codex-title').textContent = t.codexDialog.heading;
@@ -268,19 +314,21 @@ export class UIController {
     this.el('controls-title').textContent = t.controlsDialog.heading;
     this.el('controls-close-btn').textContent = t.controlsDialog.close;
 
-    // End screen labels
     this.el('end-new-best').textContent = t.endScreen.newBest;
     this.el('stat-score-lbl').textContent = t.endScreen.finalScore;
     this.el('stat-rank-lbl').textContent = t.endScreen.rank;
+    this.el('stat-acc-lbl').textContent = t.endScreen.rhythmAccuracy;
     this.el('stat-combo-lbl').textContent = t.endScreen.maxCombo;
-    this.el('stat-beats-lbl').textContent = t.endScreen.perfectBeats;
     this.el('stat-chains-lbl').textContent = t.endScreen.chainEchoes;
     this.el('stat-banished-lbl').textContent = t.endScreen.spiritsBanished;
     this.el('btn-end-replay').textContent = t.endScreen.playAgain;
+    this.el('btn-end-keepsake').textContent = `🖼 ${t.endScreen.downloadKeepsake}`;
     this.el('btn-end-endless').textContent = t.endScreen.tryEndless;
     this.el('btn-end-menu').textContent = t.endScreen.mainMenu;
 
+    this.updateDifficultyPills();
     this.updateAudioLabels();
+    this.lastBlessingKey = '';
     if (this.codexDialog.open) this.renderCodexContent();
     if (this.controlsDialog.open) this.renderControlsContent();
   }
@@ -313,6 +361,20 @@ export class UIController {
       mech.innerHTML = `<strong>${t.codexDialog.inGameHeading}:</strong> ${entry.gameLink}`;
 
       card.append(meta, h2, summary, detail, mech);
+
+      // Interactive Procedural Web Audio Soundcheck inside the Cultural Codex!
+      if (entry.auditionId) {
+        const auditionId = entry.auditionId;
+        const audioBtn = document.createElement('button');
+        audioBtn.type = 'button';
+        audioBtn.className = 'codex-audition-btn';
+        audioBtn.textContent = `♫ ${t.codexDialog.hearSound}`;
+        audioBtn.addEventListener('click', () => {
+          this.game.audio.auditionInstrument(auditionId);
+        });
+        card.appendChild(audioBtn);
+      }
+
       container.appendChild(card);
     }
   }
@@ -329,10 +391,22 @@ export class UIController {
     const items = [
       { title: c.moveLabel, body: c.moveKeys },
       { title: c.aimLabel, body: c.aimKeys },
-      { title: `${t.instruments.kereplo.name} (${t.instruments.kereplo.key})`, body: t.instruments.kereplo.desc },
-      { title: `${t.instruments.kolomp.name} (${t.instruments.kolomp.key})`, body: t.instruments.kolomp.desc },
-      { title: `${t.instruments.tulok.name} (${t.instruments.tulok.key})`, body: t.instruments.tulok.desc },
-      { title: `${t.instruments.dash.name} (${t.instruments.dash.key})`, body: t.instruments.dash.desc },
+      {
+        title: `${t.instruments.kereplo.name} (${t.instruments.kereplo.key})`,
+        body: t.instruments.kereplo.desc,
+      },
+      {
+        title: `${t.instruments.kolomp.name} (${t.instruments.kolomp.key})`,
+        body: t.instruments.kolomp.desc,
+      },
+      {
+        title: `${t.instruments.tulok.name} (${t.instruments.tulok.key})`,
+        body: t.instruments.tulok.desc,
+      },
+      {
+        title: `${t.instruments.dash.name} (${t.instruments.dash.key})`,
+        body: t.instruments.dash.desc,
+      },
     ];
 
     for (const item of items) {
@@ -383,13 +457,46 @@ export class UIController {
         <span class="blessing-name">${copy.name}</span>
         <span class="blessing-sub">${copy.subtitle}</span>
         <span class="blessing-desc">${copy.description}</span>
+        <span class="blessing-hotkey">[${idx + 1}]</span>
       `;
       btn.addEventListener('click', () => {
         if (this.draftDialog.open) this.draftDialog.close();
+        (document.activeElement as HTMLElement | null)?.blur();
         this.game.selectBlessing(id);
       });
       container.appendChild(btn);
     });
+  }
+
+  private renderBlessingBadges(blessings: BlessingId[]): void {
+    const row = this.el('hud-blessings-row');
+    const key = `${blessings.join(',')}:${this.game.locale}`;
+    if (key === this.lastBlessingKey) return;
+    this.lastBlessingKey = key;
+
+    if (blessings.length === 0) {
+      row.hidden = true;
+      row.replaceChildren();
+      return;
+    }
+
+    const t = TRANSLATIONS[this.game.locale];
+    const counts = new Map<BlessingId, number>();
+    for (const id of blessings) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+
+    row.hidden = false;
+    row.replaceChildren();
+    for (const [id, count] of counts.entries()) {
+      const meta = BLESSINGS_CATALOG.find((m) => m.id === id);
+      const copy = t.blessings[id];
+      const badge = document.createElement('span');
+      badge.className = 'blessing-badge';
+      badge.title = `${copy.name}: ${copy.description}`;
+      badge.textContent = count > 1 ? `${meta?.symbol ?? '✦'} ×${count}` : `${meta?.symbol ?? '✦'}`;
+      row.appendChild(badge);
+    }
   }
 
   private computeRank(score: number, isVictory: boolean): string {
@@ -402,17 +509,17 @@ export class UIController {
   }
 
   public sync(snap: GameStateSnapshot): void {
+    this.lastSnapshot = snap;
     const t = TRANSLATIONS[this.game.locale];
     const phaseChanged = snap.phase !== this.lastPhase;
 
-    // 1. Visibility of top-level screen overlays
     this.titleOverlay.hidden = snap.phase !== 'title';
     this.hudLayer.hidden =
       snap.phase === 'title' || snap.phase === 'victory' || snap.phase === 'defeat';
     this.actIntroOverlay.hidden = snap.phase !== 'act_intro';
     this.endOverlay.hidden = snap.phase !== 'victory' && snap.phase !== 'defeat';
+    this.touchControls.setPlayingVisible(snap.phase === 'playing' || snap.phase === 'act_intro');
 
-    // Best score badge on Title
     const bestEl = this.el('title-best-score');
     if (snap.stats.bestScore > 0) {
       bestEl.hidden = false;
@@ -421,7 +528,6 @@ export class UIController {
       bestEl.hidden = true;
     }
 
-    // 2. Native <dialog> synchronization on phase transitions
     if (snap.phase === 'paused') {
       if (!this.pauseDialog.open && !this.codexDialog.open) {
         this.pauseDialog.showModal();
@@ -443,7 +549,6 @@ export class UIController {
       this.draftDialog.close();
     }
 
-    // 3. Act Intro Ribbon
     if (snap.phase === 'act_intro') {
       const actCopy = t.acts[snap.actNumber] ?? t.acts[4];
       const roman = ['I', 'II', 'III', 'IV', 'V'][snap.actNumber - 1] ?? String(snap.actNumber);
@@ -453,12 +558,12 @@ export class UIController {
           : `${t.hud.endlessWave.toUpperCase()} #${snap.actNumber}`;
       this.el('intro-act-title').textContent =
         snap.mode === 'campaign' ? actCopy.title : `${t.hud.endlessWave} ${snap.actNumber}`;
-      this.el('intro-act-hu').textContent = snap.mode === 'campaign' ? actCopy.hungarianTitle : 'Örök Farsang';
+      this.el('intro-act-hu').textContent =
+        snap.mode === 'campaign' ? actCopy.hungarianTitle : 'Örök Farsang';
       this.el('intro-act-sub').textContent = actCopy.subtitle;
       this.el('intro-act-tip').textContent = `✦ ${actCopy.tip}`;
     }
 
-    // 4. Live HUD meters
     if (!this.hudLayer.hidden) {
       const hpPct = Math.round((snap.bonfireHp / snap.bonfireMaxHp) * 100);
       const thawPct = Math.round(snap.thawProgress * 100);
@@ -471,17 +576,34 @@ export class UIController {
       this.el('hud-brazier-stat').textContent = `🏮 ${snap.litBraziers}/${snap.totalBraziers}`;
       this.el('hud-enemies-stat').textContent = `❄ ${snap.enemiesRemaining}`;
 
+      this.renderBlessingBadges(snap.activeBlessings);
+
       const roman = ['I', 'II', 'III', 'IV', 'V'][snap.actNumber - 1] ?? String(snap.actNumber);
       const actCopy = t.acts[snap.actNumber];
       this.el('hud-act-label').textContent =
-        snap.mode === 'campaign' ? `${t.hud.act} ${roman}/${snap.totalActs}` : `${t.hud.endlessWave} ${snap.actNumber}`;
+        snap.mode === 'campaign'
+          ? `${t.hud.act} ${roman}/${snap.totalActs}`
+          : `${t.hud.endlessWave} ${snap.actNumber}`;
       this.el('hud-act-name').textContent = actCopy ? actCopy.title : 'Mohács';
       this.el('hud-bpm-label').textContent = `${snap.bpm} BPM`;
 
-      // Boss health bar
+      // Kóló Circle Frenzy indicator pill
+      const koloPill = this.el('hud-kolo-pill');
+      if (snap.koloFrenzyRatio > 0.01) {
+        koloPill.hidden = false;
+        this.el('hud-kolo-fill').style.width = `${Math.round(snap.koloFrenzyRatio * 100)}%`;
+      } else {
+        koloPill.hidden = true;
+      }
+
+      // Boss health bar with Phase 1 vs Phase 2 subtitle!
       const bossWrap = this.el('boss-bar-wrap');
       if (snap.bossHpRatio !== null) {
         bossWrap.hidden = false;
+        this.el('hud-boss-name').textContent =
+          snap.bossPhase >= 2
+            ? `${t.hud.bossName} · ${t.hud.bossPhase2Subtitle}`
+            : `${t.hud.bossName} · ${t.hud.bossSubtitle}`;
         this.el('hud-boss-fill').style.width = `${Math.round(snap.bossHpRatio * 100)}%`;
         const filled = '❖ '.repeat(snap.bossSealsRemaining);
         const empty = '◇ '.repeat(Math.max(0, 3 - snap.bossSealsRemaining));
@@ -490,7 +612,6 @@ export class UIController {
         bossWrap.hidden = true;
       }
 
-      // Score & Combo
       this.el('hud-score-val').textContent = snap.stats.score.toLocaleString();
       const comboWrap = this.el('hud-combo-wrap');
       if (snap.stats.combo >= 2) {
@@ -500,7 +621,6 @@ export class UIController {
         comboWrap.hidden = true;
       }
 
-      // Instrument cooldown & Tülök charge bars
       this.el('bar-kereplo').style.width = `${Math.round(snap.kereploReadyRatio * 100)}%`;
       this.el('bar-kolomp').style.width = `${Math.round(snap.kolompReadyRatio * 100)}%`;
       this.el('bar-tulok').style.width = `${Math.round(snap.spiritCharge)}%`;
@@ -513,7 +633,6 @@ export class UIController {
         ? `★ ${t.hud.ready}!`
         : `${Math.floor(snap.spiritCharge)}%`;
 
-      // Act 1 gentle interactive tutorial prompt
       const tutBanner = this.el('tutorial-banner');
       if (snap.phase === 'playing' && snap.tutorialStep >= 0 && snap.tutorialStep <= 3) {
         tutBanner.hidden = false;
@@ -524,8 +643,10 @@ export class UIController {
       }
     }
 
-    // 5. Populate Victory / Defeat summary when entering end phase or switching language
-    if ((snap.phase === 'victory' || snap.phase === 'defeat') && (phaseChanged || this.lastLocale !== this.game.locale)) {
+    if (
+      (snap.phase === 'victory' || snap.phase === 'defeat') &&
+      (phaseChanged || this.lastLocale !== this.game.locale)
+    ) {
       const isWin = snap.phase === 'victory';
       this.endCard.classList.toggle('is-victory', isWin);
       this.el('end-new-best').hidden = !snap.stats.isNewBest;
@@ -537,8 +658,8 @@ export class UIController {
 
       this.el('stat-score-val').textContent = snap.stats.score.toLocaleString();
       this.el('stat-rank-val').textContent = this.computeRank(snap.stats.score, isWin);
+      this.el('stat-acc-val').textContent = `${snap.rhythmAccuracy}%`;
       this.el('stat-combo-val').textContent = `×${snap.stats.maxCombo}`;
-      this.el('stat-beats-val').textContent = String(snap.stats.perfectBeats);
       this.el('stat-chains-val').textContent = String(snap.stats.chainEchoes);
       this.el('stat-banished-val').textContent = String(snap.stats.spiritsBanished);
     }

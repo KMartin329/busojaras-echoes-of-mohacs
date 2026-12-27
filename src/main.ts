@@ -3,6 +3,7 @@ import { InputManager } from './engine/input';
 import { GameEngine } from './game/gameEngine';
 import { WORLD_HEIGHT, WORLD_WIDTH } from './game/types';
 import { GameRenderer } from './rendering/renderer';
+import { TouchControls } from './ui/touchControls';
 import { UIController } from './ui/uiController';
 
 function bootstrap(): void {
@@ -16,7 +17,6 @@ function bootstrap(): void {
     throw new Error('Could not initialize 2D rendering context.');
   }
 
-  // Crisp HiDPI Retina backing store (capped at 2x for smooth 60 FPS)
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.round(WORLD_WIDTH * dpr);
   canvas.height = Math.round(WORLD_HEIGHT * dpr);
@@ -33,8 +33,9 @@ function bootstrap(): void {
   const input = new InputManager(canvas, WORLD_WIDTH, WORLD_HEIGHT, () => {
     audio.unlock();
   });
+  const touchControls = new TouchControls(input);
 
-  ui = new UIController(game);
+  ui = new UIController(game, touchControls);
 
   let lastTimestamp = performance.now();
   let hudSyncAccumulator = 0;
@@ -47,7 +48,6 @@ function bootstrap(): void {
     game.update(dt, snapshotInput);
     renderer.render(ctx, game);
 
-    // Refresh HUD DOM smoothly ~15 times/sec during active gameplay
     hudSyncAccumulator += dt;
     if (hudSyncAccumulator >= 0.065) {
       hudSyncAccumulator = 0;

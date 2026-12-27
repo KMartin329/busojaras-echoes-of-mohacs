@@ -9,10 +9,21 @@ import {
   WORLD_WIDTH,
 } from '../game/types';
 import {
+  drawBeatConverger,
+  drawDanubeReflections,
+  drawFestivalGarlands,
+  drawRadialFireShadows,
+  drawSpringGodRays,
+  drawWinterFogBanks,
+} from './atmosphere';
+import {
   drawBonfire,
+  drawBossBeam,
   drawBrazier,
   drawBusoAlly,
   drawEnemy,
+  drawKoloLinks,
+  drawPickup,
   drawPlayer,
 } from './folkArt';
 import { createGroundTextures, GroundTextures } from './textures';
@@ -32,10 +43,11 @@ export class GameRenderer {
   public render(ctx: CanvasRenderingContext2D, game: GameEngine): void {
     const time = game.worldTime;
     const thaw = game.visualThaw;
+    const inKolo = game.koloFrenzy.activeTimer > 0;
+    const koloRatio = clamp(game.koloFrenzy.activeTimer / game.koloFrenzy.maxDuration, 0, 1);
 
     ctx.save();
 
-    // Subtle screen shake
     if (game.screenShake > 0.2) {
       const sx = (Math.random() - 0.5) * game.screenShake * 1.4;
       const sy = (Math.random() - 0.5) * game.screenShake * 1.4;
@@ -45,7 +57,7 @@ export class GameRenderer {
     // 1. Frozen Winter Mohács base ground
     ctx.drawImage(this.ground.winterCanvas, 0, 0);
 
-    // 2. Dynamic organic Spring Thaw reveal mask (Bonfire + Lit Braziers melt the snow!)
+    // 2. Organic undulating Spring Thaw reveal mask (Bonfire + Lit Braziers melt the snow!)
     const thawRadius = 86 + thaw * 690 + game.bonfireFlareGlow * 95;
     ctx.save();
     ctx.beginPath();
@@ -60,7 +72,6 @@ export class GameRenderer {
     ctx.drawImage(this.ground.springCanvas, 0, 0);
     ctx.restore();
 
-    // Soft feathered golden-frost transition rim around central thaw edge
     if (thaw < 0.98) {
       ctx.save();
       ctx.beginPath();
@@ -74,14 +85,15 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 3. Animated Danube water shimmer & drifting winter ice floes
+    // 3. Danube water shimmer, drifting winter ice floes & firelight water reflections
     this.drawDanubeMotion(ctx, time, thaw);
+    drawDanubeReflections(ctx, game);
 
     // 4. Sprouting spring crocuses & folk blossoms inside thawed zone
     this.drawSpringBlossoms(ctx, game);
 
     // 5. Snowy footprints behind player
-    for (const fp of game.footprints) {
+    for (const fp of game.fx.footprints) {
       ctx.save();
       ctx.translate(fp.x, fp.y);
       ctx.rotate(fp.angle);
@@ -92,7 +104,7 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 6. Ember trail patches (from Ember-Woven Bunda blessing)
+    // 6. Ember trail patches (from Ember-Woven Bunda)
     for (const ep of game.emberPatches) {
       const a = 1 - ep.life / ep.maxLife;
       const g = ctx.createRadialGradient(ep.x, ep.y, 4, ep.x, ep.y, ep.radius);
@@ -105,22 +117,35 @@ export class GameRenderer {
       ctx.fill();
     }
 
-    // 7. Táltos-Dob Rhythm Beat Guide Ring (around Bonfire & subtle micro-ring on Player)
+    // 7. Projected 2D Radial Firelight Shadows away from the Máglya!
+    drawRadialFireShadows(ctx, game);
+
+    // 8. Boss Phase 2 telegraphed Ice Lance lanes
+    for (const beam of game.bossBeams) {
+      drawBossBeam(ctx, beam, time);
+    }
+
+    // 9. Táltos-Dob Rhythm Beat Guide Ring around Bonfire & Player feet
     if (game.settings.showBeatGuide && game.phase !== 'title' && game.phase !== 'victory_bloom') {
       this.drawBeatGuide(ctx, game);
     }
 
-    // 8. Acoustic Shockwaves (Kereplő cones, Kolomp rings, Tülök blasts, Solar Flares)
+    // 10. Kóló Circle Frenzy burning dance ribbons connecting Busó Allies
+    if (inKolo) {
+      drawKoloLinks(ctx, game.allies, koloRatio, time);
+    }
+
+    // 11. Acoustic Shockwaves
     for (const wave of game.waves) {
       this.drawAcousticWave(ctx, wave);
     }
 
-    // 9. Golden Busó Chain-Resonance Lightning Arcs
+    // 12. Golden Busó Chain-Resonance Arcs
     for (const arc of game.chainArcs) {
       this.drawChainArc(ctx, arc.x1, arc.y1, arc.x2, arc.y2, 1 - arc.life / arc.maxLife);
     }
 
-    // 10. Y-sorted entities (Bonfire, Braziers, Player, Busó Allies, Winter Spirits)
+    // 13. Y-sorted entities (Bonfire, Braziers, Pickups, Player, Busó Allies, Winter Spirits)
     const kolompReach = 185 * game.player.modifiers.kolompRadiusMult * 1.18;
     const renderList: RenderableItem[] = [];
 
@@ -147,11 +172,18 @@ export class GameRenderer {
       });
     }
 
+    for (const pk of game.pickups) {
+      renderList.push({
+        y: pk.y,
+        draw: (c) => drawPickup(c, pk, time),
+      });
+    }
+
     for (const ally of game.allies) {
       const inRange = dist(game.player.x, game.player.y, ally.x, ally.y) <= kolompReach;
       renderList.push({
         y: ally.y,
-        draw: (c) => drawBusoAlly(c, ally, time, inRange && game.phase === 'playing'),
+        draw: (c) => drawBusoAlly(c, ally, time, inRange && game.phase === 'playing', inKolo),
       });
     }
 
@@ -174,18 +206,36 @@ export class GameRenderer {
       item.draw(ctx);
     }
 
-    // 11. Enemy Frost Gust projectiles
+    // 14. Enemy Frost Gust projectiles
     for (const gust of game.frostGusts) {
       this.drawFrostGust(ctx, gust.x, gust.y, gust.radius, time);
     }
 
-    // 12. Dynamic 2D Twilight & Warm Firelight Atmospheric Grading
-    this.drawAtmosphericLighting(ctx, game);
+    // 15. Overhead Mohács Farsang Garlands & Paper Lanterns
+    drawFestivalGarlands(ctx, time, thaw);
 
-    // 13. Particles (embers, frost shards, snowflakes, spring petals)
+    // 16. Rolling Danube Winter Fog Banks (intensified in Act II!)
+    drawWinterFogBanks(
+      ctx,
+      time,
+      thaw,
+      game.currentAct.actNumber === 2 && game.mode === 'campaign',
+      game.settings.reducedShake
+    );
+
+    // 17. Dynamic 2D Twilight, Firelight & Spring Bloom God-Rays
+    this.drawAtmosphericLighting(ctx, game);
+    drawSpringGodRays(ctx, time, thaw, game.settings.reducedShake);
+
+    // 18. Particles (embers, frost shards, snowflakes, spring petals)
     this.drawParticles(ctx, game);
 
-    // 14. Crisp Floating Combat & Rhythm Text
+    // 19. Bilateral Diegetic Rhythm Beat Converger (above bottom Instrument Dock)
+    if (game.settings.showBeatGuide && (game.phase === 'playing' || game.phase === 'act_intro')) {
+      drawBeatConverger(ctx, game);
+    }
+
+    // 20. Floating Combat & Rhythm Text
     this.drawFloatingTexts(ctx, game);
 
     ctx.restore();
@@ -217,10 +267,10 @@ export class GameRenderer {
 
   private drawDanubeMotion(ctx: CanvasRenderingContext2D, time: number, thaw: number): void {
     ctx.save();
-    // Water shimmer lines
-    ctx.strokeStyle = thaw > 0.5
-      ? `rgba(255, 224, 150, ${0.18 + thaw * 0.14})`
-      : 'rgba(170, 215, 245, 0.16)';
+    ctx.strokeStyle =
+      thaw > 0.5
+        ? `rgba(255, 224, 150, ${0.18 + thaw * 0.14})`
+        : 'rgba(170, 215, 245, 0.16)';
     ctx.lineWidth = 2;
     for (let i = 0; i < 16; i++) {
       const rx = RIVER_SHORE_X + 35 + ((i * 53) % 185);
@@ -231,7 +281,6 @@ export class GameRenderer {
       ctx.stroke();
     }
 
-    // Drifting Danube winter ice floes (shrink & vanish as Spring Thaw completes!)
     const iceScale = clamp(1 - thaw * 0.95, 0, 1);
     if (iceScale > 0.06) {
       for (let i = 0; i < 9; i++) {
@@ -241,7 +290,15 @@ export class GameRenderer {
         ctx.strokeStyle = `rgba(255, 255, 255, ${0.5 * iceScale})`;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.ellipse(fx, fy, (18 + (i % 3) * 8) * iceScale, (10 + (i % 2) * 5) * iceScale, i * 0.5, 0, Math.PI * 2);
+        ctx.ellipse(
+          fx,
+          fy,
+          (18 + (i % 3) * 8) * iceScale,
+          (10 + (i % 2) * 5) * iceScale,
+          i * 0.5,
+          0,
+          Math.PI * 2
+        );
         ctx.fill();
         ctx.stroke();
       }
@@ -250,7 +307,7 @@ export class GameRenderer {
   }
 
   private drawSpringBlossoms(ctx: CanvasRenderingContext2D, game: GameEngine): void {
-    for (const fl of game.blossoms) {
+    for (const fl of game.fx.blossoms) {
       if (fl.bloom <= 0.02) continue;
       ctx.save();
       ctx.translate(fl.x, fl.y);
@@ -280,16 +337,14 @@ export class GameRenderer {
   }
 
   private drawBeatGuide(ctx: CanvasRenderingContext2D, game: GameEngine): void {
-    const phase = game.rhythm.getBeatPhase(); // 0..1
+    const phase = game.rhythm.getBeatPhase();
     const distToBeat = game.rhythm.getDistanceToBeat();
     const inPerfectWindow = distToBeat <= 0.17 * game.player.modifiers.rhythmWindowMult;
 
-    // 1. Central Bonfire contracting rhythm pulse ring
     const targetR = 76;
     const outerR = targetR + (1 - phase) * 52;
 
     ctx.save();
-    // Static target ring
     ctx.strokeStyle = inPerfectWindow
       ? 'rgba(255, 224, 102, 0.72)'
       : 'rgba(255, 178, 86, 0.28)';
@@ -298,7 +353,6 @@ export class GameRenderer {
     ctx.arc(BONFIRE_X, BONFIRE_Y, targetR, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Contracting beat ring
     ctx.strokeStyle = inPerfectWindow
       ? 'rgba(255, 238, 150, 0.85)'
       : `rgba(255, 168, 72, ${0.18 + phase * 0.45})`;
@@ -307,7 +361,6 @@ export class GameRenderer {
     ctx.arc(BONFIRE_X, BONFIRE_Y, outerR, 0, Math.PI * 2);
     ctx.stroke();
 
-    // 2. Subtle player-foot micro beat cue so eyes stay on combat!
     const px = game.player.x;
     const py = game.player.y + 12;
     const pOuter = 23 + (1 - phase) * 18;
@@ -329,7 +382,6 @@ export class GameRenderer {
     ctx.translate(w.x, w.y);
 
     if (w.kind === 'kereplo') {
-      // Directional wooden Kereplő acoustic fan with crisp folk chevron bands
       const fillGrad = ctx.createRadialGradient(0, 0, 12, 0, 0, w.currentRadius);
       if (w.isPerfect) {
         fillGrad.addColorStop(0, `rgba(255, 232, 130, ${alpha * 0.16})`);
@@ -348,7 +400,6 @@ export class GameRenderer {
       ctx.closePath();
       ctx.fill();
 
-      // Triple crisp acoustic arc bands for unmistakable punch
       ctx.strokeStyle = w.isPerfect
         ? `rgba(255, 240, 152, ${alpha})`
         : `rgba(255, 196, 114, ${alpha * 0.92})`;
@@ -360,22 +411,38 @@ export class GameRenderer {
       if (w.currentRadius > 45) {
         ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.arc(0, 0, w.currentRadius * 0.74, w.angle - w.halfAngle * 0.92, w.angle + w.halfAngle * 0.92);
+        ctx.arc(
+          0,
+          0,
+          w.currentRadius * 0.74,
+          w.angle - w.halfAngle * 0.92,
+          w.angle + w.halfAngle * 0.92
+        );
         ctx.stroke();
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(0, 0, w.currentRadius * 0.5, w.angle - w.halfAngle * 0.84, w.angle + w.halfAngle * 0.84);
+        ctx.arc(
+          0,
+          0,
+          w.currentRadius * 0.5,
+          w.angle - w.halfAngle * 0.84,
+          w.angle + w.halfAngle * 0.84
+        );
         ctx.stroke();
       }
-    } else if (w.kind === 'kolomp' || w.kind === 'chain_echo' || w.kind === 'brazier_pulse') {
-      const isChain = w.kind === 'chain_echo';
+    } else if (
+      w.kind === 'kolomp' ||
+      w.kind === 'chain_echo' ||
+      w.kind === 'brazier_pulse' ||
+      w.kind === 'kolo_pulse'
+    ) {
+      const isChain = w.kind === 'chain_echo' || w.kind === 'kolo_pulse';
       const strokeColor = isChain
         ? `rgba(255, 224, 102, ${alpha * 0.95})`
         : w.isPerfect
           ? `rgba(255, 210, 96, ${alpha * 0.9})`
           : `rgba(235, 178, 92, ${alpha * 0.75})`;
 
-      // Soft resonant fill ring
       ctx.fillStyle = isChain
         ? `rgba(255, 214, 102, ${alpha * 0.16})`
         : `rgba(255, 184, 88, ${alpha * 0.1})`;
@@ -383,7 +450,6 @@ export class GameRenderer {
       ctx.arc(0, 0, w.currentRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Outer & inner concentric metallic ripple rings
       ctx.strokeStyle = strokeColor;
       ctx.lineWidth = isChain ? 5.5 : 4;
       ctx.beginPath();
@@ -395,7 +461,6 @@ export class GameRenderer {
       ctx.arc(0, 0, w.currentRadius * 0.82, 0, Math.PI * 2);
       ctx.stroke();
     } else {
-      // Tülök War Horn or Solar Bonfire Flare — dramatic blazing shockwave!
       const isSolar = w.kind === 'solar_flare';
       const grad = ctx.createRadialGradient(
         0,
@@ -406,7 +471,10 @@ export class GameRenderer {
         w.currentRadius
       );
       grad.addColorStop(0, 'rgba(255, 140, 40, 0)');
-      grad.addColorStop(0.75, isSolar ? `rgba(255, 145, 42, ${alpha * 0.42})` : `rgba(255, 185, 68, ${alpha * 0.35})`);
+      grad.addColorStop(
+        0.75,
+        isSolar ? `rgba(255, 145, 42, ${alpha * 0.42})` : `rgba(255, 185, 68, ${alpha * 0.35})`
+      );
       grad.addColorStop(1, `rgba(255, 244, 186, ${alpha * 0.92})`);
 
       ctx.fillStyle = grad;
@@ -487,8 +555,6 @@ export class GameRenderer {
     const flicker = Math.sin(game.worldTime * 11) * 8 + Math.cos(game.worldTime * 17) * 5;
 
     ctx.save();
-
-    // Additive warm firelight glow over Bonfire, Lit Braziers & Player
     ctx.globalCompositeOperation = 'lighter';
 
     const fireR = 190 + hpRatio * 185 + game.bonfireFlareGlow * 160 + flicker;
@@ -511,7 +577,6 @@ export class GameRenderer {
       ctx.fill();
     }
 
-    // Golden spring sunlight wash as thaw approaches 100%
     if (thaw > 0.55) {
       const sunAlpha = (thaw - 0.55) * 0.28;
       const sunGrad = ctx.createLinearGradient(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
@@ -523,7 +588,6 @@ export class GameRenderer {
 
     ctx.globalCompositeOperation = 'source-over';
 
-    // Subtle twilight vignette that lifts into golden clarity as winter recedes
     const vigDark = clamp(0.56 - thaw * 0.42, 0.12, 0.56);
     const vig = ctx.createRadialGradient(
       BONFIRE_X,
@@ -537,12 +601,11 @@ export class GameRenderer {
     vig.addColorStop(1, `rgba(6, 12, 26, ${vigDark})`);
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-
     ctx.restore();
   }
 
   private drawParticles(ctx: CanvasRenderingContext2D, game: GameEngine): void {
-    for (const pt of game.particles) {
+    for (const pt of game.fx.particles) {
       const alpha = pt.alpha * Math.max(0, 1 - pt.life / pt.maxLife);
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -575,7 +638,7 @@ export class GameRenderer {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const ft of game.floatingTexts) {
+    for (const ft of game.fx.floatingTexts) {
       const progress = ft.life / ft.maxLife;
       const alpha = progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3);
       ctx.globalAlpha = alpha;

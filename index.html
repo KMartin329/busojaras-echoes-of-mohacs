@@ -6,7 +6,7 @@
     <title>Busójárás: Echoes of Mohács — Winter-Banishing Folk Action Game</title>
     <meta
       name="description"
-      content="An acoustic-rhythm action-tactics game inspired by Hungary's UNESCO-listed Mohács Busójárás festival. Banish Winter with Kereplő, Kolomp bell chains, and the Danube bonfire."
+      content="An acoustic-rhythm action-tactics game inspired by Hungary's UNESCO-listed Mohács Busójárás festival. Banish Winter with Kereplő, Kolomp bell chains, Kóló Frenzy, and the Danube bonfire."
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,36 +30,40 @@
         <!-- IN-GAME HUD -->
         <div id="hud-layer" class="hud-layer" hidden>
           <header class="hud-top">
-            <!-- Left: Máglya Warmth & Spring Thaw -->
-            <section class="hud-card hud-vitals" aria-label="Bonfire and Thaw status">
-              <div class="meter-row">
-                <div class="meter-header">
-                  <span class="meter-label" id="hud-bonfire-label">Máglya Warmth</span>
-                  <span class="meter-value" id="hud-bonfire-val">100%</span>
+            <!-- Left: Máglya Warmth, Spring Thaw & Active Blessing Charms -->
+            <div class="hud-left-stack">
+              <section class="hud-card hud-vitals" aria-label="Bonfire and Thaw status">
+                <div class="meter-row">
+                  <div class="meter-header">
+                    <span class="meter-label" id="hud-bonfire-label">Máglya Warmth</span>
+                    <span class="meter-value" id="hud-bonfire-val">100%</span>
+                  </div>
+                  <div class="meter-track">
+                    <div class="meter-fill meter-bonfire" id="hud-bonfire-bar" style="width: 100%"></div>
+                  </div>
                 </div>
-                <div class="meter-track">
-                  <div class="meter-fill meter-bonfire" id="hud-bonfire-bar" style="width: 100%"></div>
-                </div>
-              </div>
 
-              <div class="meter-row">
-                <div class="meter-header">
-                  <span class="meter-label" id="hud-thaw-label">Spring Thaw</span>
-                  <span class="meter-value" id="hud-thaw-val">4%</span>
+                <div class="meter-row">
+                  <div class="meter-header">
+                    <span class="meter-label" id="hud-thaw-label">Spring Thaw</span>
+                    <span class="meter-value" id="hud-thaw-val">4%</span>
+                  </div>
+                  <div class="meter-track">
+                    <div class="meter-fill meter-thaw" id="hud-thaw-bar" style="width: 4%"></div>
+                  </div>
                 </div>
-                <div class="meter-track">
-                  <div class="meter-fill meter-thaw" id="hud-thaw-bar" style="width: 4%"></div>
+
+                <div class="hud-mini-stats">
+                  <span class="pill-stat" id="hud-troupe-stat">🥁 2</span>
+                  <span class="pill-stat" id="hud-brazier-stat">🏮 1/3</span>
+                  <span class="pill-stat" id="hud-enemies-stat">❄ 14</span>
                 </div>
-              </div>
+              </section>
 
-              <div class="hud-mini-stats">
-                <span class="pill-stat" id="hud-troupe-stat">🥁 2</span>
-                <span class="pill-stat" id="hud-brazier-stat">🏮 1/3</span>
-                <span class="pill-stat" id="hud-enemies-stat">❄ 14</span>
-              </div>
-            </section>
+              <div id="hud-blessings-row" class="hud-blessings-row" hidden aria-label="Active Busó Blessings"></div>
+            </div>
 
-            <!-- Center: Act indicator & Boss bar -->
+            <!-- Center: Act indicator, Kóló Frenzy Pill & Boss Bar -->
             <section class="hud-center">
               <div class="act-chip">
                 <span id="hud-act-label">Act I / V</span>
@@ -67,6 +71,14 @@
                 <span id="hud-act-name">Crossing the Danube</span>
                 <span class="act-sep">·</span>
                 <span id="hud-bpm-label">104 BPM</span>
+              </div>
+
+              <div id="hud-kolo-pill" class="kolo-pill" hidden>
+                <span>✦</span>
+                <span id="hud-kolo-label">KÓLÓ CIRCLE FRENZY</span>
+                <div class="kolo-meter">
+                  <div id="hud-kolo-fill" class="kolo-fill" style="width: 100%"></div>
+                </div>
               </div>
 
               <div id="boss-bar-wrap" class="boss-bar-wrap" hidden>
@@ -80,7 +92,7 @@
               </div>
             </section>
 
-            <!-- Right: Score, Combo & Quick Utility Buttons -->
+            <!-- Right: Score, Quick Utility Buttons & Combo Badge -->
             <section class="hud-right">
               <div class="hud-right-row">
                 <div class="hud-card hud-score-card">
@@ -144,6 +156,19 @@
           </footer>
         </div>
 
+        <!-- AUTO-DETECTED MOBILE / TABLET TOUCH CONTROLS -->
+        <div id="touch-controls" class="touch-controls" hidden>
+          <div id="touch-joystick" class="touch-joystick" aria-label="Move joystick">
+            <div id="touch-knob" class="touch-knob"></div>
+          </div>
+          <div class="touch-buttons">
+            <button type="button" class="touch-btn" data-touch-action="kereplo">Kereplő</button>
+            <button type="button" class="touch-btn" data-touch-action="kolomp">Kolomp</button>
+            <button type="button" class="touch-btn touch-btn-accent" data-touch-action="tulok">Tülök</button>
+            <button type="button" class="touch-btn" data-touch-action="dash">Leap</button>
+          </div>
+        </div>
+
         <!-- ACT INTRO RIBBON -->
         <div id="act-intro-overlay" class="act-intro-overlay" hidden>
           <div class="act-intro-card">
@@ -155,7 +180,7 @@
           </div>
         </div>
 
-        <!-- TITLE SCREEN OVERLAY (over live animated Mohács bonfire diorama) -->
+        <!-- TITLE SCREEN OVERLAY -->
         <section id="title-overlay" class="title-overlay" aria-label="Main Menu">
           <div class="title-topbar">
             <span class="heritage-pill" id="title-unesco-badge">
@@ -163,15 +188,26 @@
             </span>
             <div class="title-top-actions">
               <button type="button" class="btn-chip" id="title-lang-btn">EN / HU</button>
-              <button type="button" class="btn-chip" id="title-mute-btn">🔊 Audio On</button>
+              <button type="button" class="btn-chip" id="title-mute-btn">♫ Audio On</button>
             </div>
           </div>
 
           <div class="title-hero">
-            <img src="./favicon.svg" alt="" class="title-crest" width="84" height="84" />
+            <img src="./favicon.svg" alt="" class="title-crest" width="80" height="80" />
             <h1 class="title-main" id="title-heading">BUSÓJÁRÁS</h1>
             <p class="title-sub" id="title-subtitle">Echoes of Mohács</p>
             <p class="title-tagline" id="title-tagline"></p>
+
+            <!-- Difficulty Selector Segmented Pill -->
+            <div class="difficulty-row" role="group" aria-label="Difficulty">
+              <span class="difficulty-label" id="title-diff-label">Difficulty</span>
+              <div class="diff-pills">
+                <button type="button" class="diff-pill" data-diff="story" id="diff-story">Story</button>
+                <button type="button" class="diff-pill is-active" data-diff="folk" id="diff-folk">Folk</button>
+                <button type="button" class="diff-pill" data-diff="legend" id="diff-legend">Legend</button>
+              </div>
+              <span class="diff-hint" id="title-diff-hint">Authentic balanced carnival challenge</span>
+            </div>
 
             <div class="title-cta-group">
               <button type="button" class="btn-primary" id="btn-play-campaign">
@@ -212,12 +248,12 @@
                 <strong id="stat-rank-val">—</strong>
               </div>
               <div class="end-stat">
-                <span id="stat-combo-lbl">Peak Combo</span>
-                <strong id="stat-combo-val">0</strong>
+                <span id="stat-acc-lbl">Beat Accuracy</span>
+                <strong id="stat-acc-val">100%</strong>
               </div>
               <div class="end-stat">
-                <span id="stat-beats-lbl">Resonant Beats</span>
-                <strong id="stat-beats-val">0</strong>
+                <span id="stat-combo-lbl">Peak Combo</span>
+                <strong id="stat-combo-val">×0</strong>
               </div>
               <div class="end-stat">
                 <span id="stat-chains-lbl">Troupe Chains</span>
@@ -231,6 +267,7 @@
 
             <div class="end-actions">
               <button type="button" class="btn-primary" id="btn-end-replay">Play Campaign Again</button>
+              <button type="button" class="btn-secondary" id="btn-end-keepsake">🖼 Download Keepsake (PNG)</button>
               <button type="button" class="btn-secondary" id="btn-end-endless">Enter Endless Farsang</button>
               <button type="button" class="btn-ghost" id="btn-end-menu">Main Menu</button>
             </div>
@@ -239,9 +276,7 @@
       </div>
     </main>
 
-    <!-- NATIVE MODAL DIALOGS (Modern HTML <dialog>) -->
-
-    <!-- 1. Between-Act Busó Blessing Draft -->
+    <!-- NATIVE MODAL DIALOGS -->
     <dialog id="draft-dialog" class="folk-dialog draft-dialog" closedby="none" aria-labelledby="draft-title">
       <div class="dialog-inner">
         <span class="dialog-kicker" id="draft-kicker">Act Cleared</span>
@@ -252,7 +287,6 @@
       </div>
     </dialog>
 
-    <!-- 2. Cultural Codex Dialog -->
     <dialog id="codex-dialog" class="folk-dialog codex-dialog" closedby="any" aria-labelledby="codex-title">
       <div class="dialog-inner">
         <div class="dialog-header-row">
@@ -268,7 +302,6 @@
       </div>
     </dialog>
 
-    <!-- 3. How to Play / Controls Dialog -->
     <dialog id="controls-dialog" class="folk-dialog controls-dialog" closedby="any" aria-labelledby="controls-title">
       <div class="dialog-inner">
         <div class="dialog-header-row">
@@ -281,13 +314,12 @@
       </div>
     </dialog>
 
-    <!-- 4. Pause & Settings Dialog -->
     <dialog id="pause-dialog" class="folk-dialog pause-dialog" aria-labelledby="pause-title">
       <div class="dialog-inner">
         <h1 class="dialog-title" id="pause-title">Carnival Paused</h1>
         <div class="settings-grid">
           <label class="setting-row">
-            <span id="set-music-lbl">Folk Rhythm & Flute</span>
+            <span id="set-music-lbl">Folk Score & Ambience</span>
             <input type="range" id="set-music-vol" min="0" max="100" value="65" />
           </label>
           <label class="setting-row">
@@ -299,9 +331,17 @@
             <input type="checkbox" id="set-reduced-shake" />
           </label>
           <label class="setting-row setting-toggle">
-            <span id="set-beat-lbl">Show Drum Beat Ring</span>
+            <span id="set-beat-lbl">Show Drum Beat Guides</span>
             <input type="checkbox" id="set-beat-guide" checked />
           </label>
+          <div class="setting-row">
+            <span id="set-diff-lbl">Difficulty</span>
+            <div class="diff-pills diff-pills-compact">
+              <button type="button" class="diff-pill" data-diff="story" id="pause-diff-story">Story</button>
+              <button type="button" class="diff-pill is-active" data-diff="folk" id="pause-diff-folk">Folk</button>
+              <button type="button" class="diff-pill" data-diff="legend" id="pause-diff-legend">Legend</button>
+            </div>
+          </div>
           <div class="setting-row">
             <span id="set-lang-lbl">Language / Nyelv</span>
             <button type="button" class="btn-chip" id="pause-lang-btn">EN / HU</button>

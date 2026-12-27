@@ -14,12 +14,17 @@ export interface InputSnapshot {
   pausePressed: boolean;
 }
 
+export type VirtualAction = 'kereplo' | 'kolomp' | 'tulok' | 'dash';
+
 export class InputManager {
   private keys = new Set<string>();
   private mouseWorldX = 640;
   private mouseWorldY = 390;
   private mouseLeftDown = false;
   private usingMouseAim = false;
+
+  private virtualMoveX = 0;
+  private virtualMoveY = 0;
 
   private queuedKereplo = false;
   private queuedKolomp = false;
@@ -58,6 +63,24 @@ export class InputManager {
     this.mouseWorldY = clamp(ny * this.worldHeight, 0, this.worldHeight);
   }
 
+  public setVirtualMove(x: number, y: number): void {
+    this.virtualMoveX = clamp(x, -1, 1);
+    this.virtualMoveY = clamp(y, -1, 1);
+    if (Math.hypot(x, y) > 0.1) {
+      this.usingMouseAim = false;
+    }
+  }
+
+  public triggerVirtualAction(action: VirtualAction): void {
+    if (this.isDialogOpen()) return;
+    this.onUserInteraction?.();
+    this.usingMouseAim = false;
+    if (action === 'kereplo') this.queuedKereplo = true;
+    else if (action === 'kolomp') this.queuedKolomp = true;
+    else if (action === 'tulok') this.queuedTulok = true;
+    else if (action === 'dash') this.queuedDash = true;
+  }
+
   private bindEvents(): void {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
@@ -81,6 +104,8 @@ export class InputManager {
   private handleBlur = (): void => {
     this.keys.clear();
     this.mouseLeftDown = false;
+    this.virtualMoveX = 0;
+    this.virtualMoveY = 0;
   };
 
   private handleContextMenu = (e: MouseEvent): void => {
@@ -88,12 +113,13 @@ export class InputManager {
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') return;
     this.updatePointerCoords(e.clientX, e.clientY);
     this.usingMouseAim = true;
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
-    if (this.isDialogOpen()) return;
+    if (this.isDialogOpen() || e.pointerType === 'touch') return;
     this.onUserInteraction?.();
     this.updatePointerCoords(e.clientX, e.clientY);
     this.usingMouseAim = true;
@@ -146,8 +172,10 @@ export class InputManager {
       code === 'ArrowLeft' ||
       code === 'ArrowRight'
     ) {
-      // Keep mouse aim if cursor moved recently, otherwise keyboard players aim with movement
-      if (!this.mouseLeftDown && (code.startsWith('Arrow') || this.keys.has('KeyJ') || this.keys.has('KeyK'))) {
+      if (
+        !this.mouseLeftDown &&
+        (code.startsWith('Arrow') || this.keys.has('KeyJ') || this.keys.has('KeyK'))
+      ) {
         this.usingMouseAim = false;
       }
     }
@@ -168,8 +196,8 @@ export class InputManager {
   }
 
   public sample(): InputSnapshot {
-    let moveX = 0;
-    let moveY = 0;
+    let moveX = this.virtualMoveX;
+    let moveY = this.virtualMoveY;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveY -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveY += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;

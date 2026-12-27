@@ -8,6 +8,39 @@ export const BONFIRE_Y = 390;
 export const BONFIRE_RADIUS = 44;
 
 export type GameMode = 'campaign' | 'endless';
+export type Difficulty = 'story' | 'folk' | 'legend';
+
+export interface DifficultyConfig {
+  enemyHpMult: number;
+  bonfireDamageMult: number;
+  rhythmWindowBonus: number;
+  scoreMult: number;
+  spawnSpeedMult: number;
+}
+
+export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
+  story: {
+    enemyHpMult: 0.82,
+    bonfireDamageMult: 0.65,
+    rhythmWindowBonus: 1.22,
+    scoreMult: 0.85,
+    spawnSpeedMult: 0.9,
+  },
+  folk: {
+    enemyHpMult: 1.0,
+    bonfireDamageMult: 1.0,
+    rhythmWindowBonus: 1.0,
+    scoreMult: 1.0,
+    spawnSpeedMult: 1.0,
+  },
+  legend: {
+    enemyHpMult: 1.24,
+    bonfireDamageMult: 1.35,
+    rhythmWindowBonus: 0.9,
+    scoreMult: 1.35,
+    spawnSpeedMult: 1.15,
+  },
+};
 
 export type GamePhase =
   | 'title'
@@ -26,6 +59,8 @@ export type EnemyKind =
   | 'blizzard_howler'
   | 'frost_snuffer'
   | 'boss_coffin';
+
+export type PickupKind = 'fank' | 'willow_log';
 
 export type BlessingId =
   | 'willow_mask'
@@ -112,7 +147,7 @@ export interface BossSeal {
   orbitDist: number;
   hp: number;
   maxHp: number;
-  exposedTimer: number; // Revealed by Kolomp or Resonance
+  exposedTimer: number;
   hitFlash: number;
 }
 
@@ -139,11 +174,58 @@ export interface EnemyEntity {
   attackCooldown: number;
   specialCooldown: number;
   wobblePhase: number;
+  windupTimer: number;
+  maxWindup: number;
+  windupAngle: number;
+  squashX: number;
+  squashY: number;
   bossSeals?: BossSeal[];
   bossPhase?: number;
+  bossBanishing?: boolean;
+  bossBanishTimer?: number;
 }
 
-export type WaveKind = 'kereplo' | 'kolomp' | 'chain_echo' | 'tulok' | 'solar_flare' | 'brazier_pulse';
+export interface PickupEntity {
+  id: number;
+  kind: PickupKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  bobPhase: number;
+}
+
+export interface BossBeamHazard {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
+  width: number;
+  telegraphTimer: number;
+  maxTelegraph: number;
+  activeTimer: number;
+  maxActive: number;
+  hitPlayer: boolean;
+  hitBonfire: boolean;
+}
+
+export interface KoloFrenzyState {
+  activeTimer: number;
+  maxDuration: number;
+  lastTriggerCombo: number;
+}
+
+export type WaveKind =
+  | 'kereplo'
+  | 'kolomp'
+  | 'chain_echo'
+  | 'tulok'
+  | 'solar_flare'
+  | 'brazier_pulse'
+  | 'kolo_pulse';
 
 export interface AcousticWave {
   id: number;
@@ -260,12 +342,17 @@ export interface RunStats {
   combo: number;
   maxCombo: number;
   comboTimer: number;
+  totalStrikes: number;
   perfectBeats: number;
   goodBeats: number;
   chainEchoes: number;
+  peakChainDepth: number;
   spiritsBanished: number;
+  fanksCollected: number;
+  koloFrenzies: number;
   actsCleared: number;
   endlessWave: number;
+  difficulty: Difficulty;
 }
 
 export interface GameSettings {
@@ -276,6 +363,7 @@ export interface GameSettings {
 export interface GameStateSnapshot {
   phase: GamePhase;
   mode: GameMode;
+  difficulty: Difficulty;
   actNumber: number;
   totalActs: number;
   bonfireHp: number;
@@ -285,13 +373,18 @@ export interface GameStateSnapshot {
   kereploReadyRatio: number; // 0..1
   kolompReadyRatio: number; // 0..1
   dashReadyRatio: number; // 0..1
+  koloFrenzyRatio: number; // 0..1
   enemiesRemaining: number;
   troupeCount: number;
   litBraziers: number;
   totalBraziers: number;
   bossHpRatio: number | null;
   bossSealsRemaining: number;
+  bossPhase: number;
   bpm: number;
+  beatPhase: number;
+  inPerfectWindow: boolean;
+  rhythmAccuracy: number; // 0..100
   stats: RunStats;
   draftChoices: BlessingId[];
   activeBlessings: BlessingId[];

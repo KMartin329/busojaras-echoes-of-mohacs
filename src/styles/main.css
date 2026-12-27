@@ -89,6 +89,61 @@ body {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
+.hud-left-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.hud-blessings-row {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  pointer-events: auto;
+}
+
+.blessing-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  background: rgba(34, 20, 16, 0.88);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 0.16rem 0.42rem;
+  font-size: 0.74rem;
+  color: var(--gold);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.kolo-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: linear-gradient(135deg, rgba(199, 62, 36, 0.9), rgba(235, 134, 42, 0.92));
+  border: 1px solid #ffe48a;
+  border-radius: 999px;
+  padding: 0.22rem 0.75rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fffaf0;
+  box-shadow: 0 0 20px rgba(255, 162, 54, 0.55);
+}
+
+.kolo-meter {
+  width: 54px;
+  height: 6px;
+  background: rgba(20, 10, 6, 0.45);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.kolo-fill {
+  height: 100%;
+  background: #fff3b8;
+  transition: width 0.08s linear;
+}
+
 .hud-vitals {
   display: flex;
   flex-direction: column;
@@ -310,12 +365,12 @@ body {
   transform: scale(0.95);
 }
 
-/* Tutorial Hint Banner */
+/* Tutorial Hint Banner (positioned cleanly above the Diegetic Beat Converger) */
 .tutorial-banner {
   pointer-events: auto;
   align-self: center;
   margin-top: auto;
-  margin-bottom: 0.35rem;
+  margin-bottom: 2.25rem;
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -561,11 +616,71 @@ body {
 }
 
 .title-tagline {
-  margin: 0 0 1.35rem;
-  font-size: clamp(0.86rem, 1.25vw, 0.98rem);
+  margin: 0 0 0.95rem;
+  font-size: clamp(0.84rem, 1.2vw, 0.96rem);
   color: var(--text-muted);
-  line-height: 1.5;
+  line-height: 1.48;
   max-width: 520px;
+}
+
+.difficulty-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.32rem;
+  margin-bottom: 1.05rem;
+}
+
+.difficulty-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.diff-pills {
+  display: inline-flex;
+  gap: 0.28rem;
+  padding: 0.22rem;
+  border-radius: 999px;
+  background: rgba(12, 10, 16, 0.78);
+  border: 1px solid var(--border-ember);
+}
+
+.diff-pill {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.diff-pill:hover {
+  color: var(--text-main);
+}
+
+.diff-pill.is-active {
+  background: linear-gradient(135deg, #c73e24, #e8842e);
+  color: #fffaf0;
+  border-color: #ffd88a;
+}
+
+.diff-pills-compact .diff-pill {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.72rem;
+}
+
+.diff-hint {
+  font-size: 0.74rem;
+  color: #f3d29c;
+  opacity: 0.9;
 }
 
 .title-cta-group {
@@ -919,6 +1034,19 @@ dialog.folk-dialog::backdrop {
   margin-top: 0.15rem;
 }
 
+.blessing-hotkey {
+  align-self: flex-end;
+  margin-top: auto;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  background: rgba(255, 209, 102, 0.12);
+  border: 1px solid rgba(255, 209, 102, 0.35);
+  border-radius: 6px;
+  padding: 0.14rem 0.44rem;
+}
+
 .draft-hint {
   margin: 0;
   font-size: 0.8rem;
@@ -981,6 +1109,82 @@ dialog.folk-dialog::backdrop {
   border-left: 3px solid var(--gold);
   font-size: 0.79rem;
   color: var(--text-main);
+}
+
+.codex-audition-btn {
+  align-self: flex-start;
+  margin-top: 0.3rem;
+  border: 1px solid var(--border-strong);
+  background: rgba(232, 111, 44, 0.2);
+  color: #ffe8ad;
+  border-radius: 999px;
+  padding: 0.3rem 0.78rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.codex-audition-btn:hover {
+  background: rgba(255, 162, 54, 0.36);
+}
+
+.codex-audition-btn:active {
+  transform: scale(0.95);
+}
+
+/* Auto-Detected Touch Controls */
+.touch-controls {
+  position: absolute;
+  inset: auto 0 68px 0;
+  padding: 0 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.touch-joystick {
+  pointer-events: auto;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(20, 14, 18, 0.55);
+  border: 1.5px solid var(--border-ember);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+
+.touch-knob {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffd166, #d95c26);
+  border: 1.5px solid #fff3cf;
+}
+
+.touch-buttons {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.touch-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: rgba(26, 17, 19, 0.78);
+  color: #fff4df;
+  border-radius: 12px;
+  padding: 0.65rem 0.75rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  touch-action: none;
+}
+
+.touch-btn-accent {
+  background: linear-gradient(135deg, rgba(199, 62, 36, 0.85), rgba(245, 166, 49, 0.85));
 }
 
 /* Controls Guide */
