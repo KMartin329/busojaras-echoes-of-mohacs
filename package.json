@@ -1,0 +1,30 @@
+{
+  "name": "busojaras-echoes-of-mohacs",
+  "version": "1.0.0",
+  "description": "Busójárás: Echoes of Mohács (Télűző) — An acoustic-rhythm action-tactics game inspired by Hungary's UNESCO-listed Mohács winter-banishing folk festival.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "keywords": [
+    "game",
+    "html5-canvas",
+    "typescript",
+    "web-audio",
+    "busojaras",
+    "hungary",
+    "festival-game",
+    "rhythm-action"
+  ],
+  "author": "Martin Kiss",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.1.1"
+  }
+}

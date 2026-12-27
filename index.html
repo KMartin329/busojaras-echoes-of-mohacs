@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Busójárás: Echoes of Mohács — Winter-Banishing Folk Action Game</title>
+    <meta
+      name="description"
+      content="An acoustic-rhythm action-tactics game inspired by Hungary's UNESCO-listed Mohács Busójárás festival. Banish Winter with Kereplő, Kolomp bell chains, and the Danube bonfire."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./src/styles/main.css" />
+  </head>
+  <body>
+    <main class="game-shell">
+      <div class="stage-frame">
+        <canvas
+          id="game-canvas"
+          width="1280"
+          height="780"
+          aria-label="Busójárás: Echoes of Mohács game canvas"
+        ></canvas>
+
+        <!-- IN-GAME HUD -->
+        <div id="hud-layer" class="hud-layer" hidden>
+          <header class="hud-top">
+            <!-- Left: Máglya Warmth & Spring Thaw -->
+            <section class="hud-card hud-vitals" aria-label="Bonfire and Thaw status">
+              <div class="meter-row">
+                <div class="meter-header">
+                  <span class="meter-label" id="hud-bonfire-label">Máglya Warmth</span>
+                  <span class="meter-value" id="hud-bonfire-val">100%</span>
+                </div>
+                <div class="meter-track">
+                  <div class="meter-fill meter-bonfire" id="hud-bonfire-bar" style="width: 100%"></div>
+                </div>
+              </div>
+
+              <div class="meter-row">
+                <div class="meter-header">
+                  <span class="meter-label" id="hud-thaw-label">Spring Thaw</span>
+                  <span class="meter-value" id="hud-thaw-val">4%</span>
+                </div>
+                <div class="meter-track">
+                  <div class="meter-fill meter-thaw" id="hud-thaw-bar" style="width: 4%"></div>
+                </div>
+              </div>
+
+              <div class="hud-mini-stats">
+                <span class="pill-stat" id="hud-troupe-stat">🥁 2</span>
+                <span class="pill-stat" id="hud-brazier-stat">🏮 1/3</span>
+                <span class="pill-stat" id="hud-enemies-stat">❄ 14</span>
+              </div>
+            </section>
+
+            <!-- Center: Act indicator & Boss bar -->
+            <section class="hud-center">
+              <div class="act-chip">
+                <span id="hud-act-label">Act I / V</span>
+                <span class="act-sep">·</span>
+                <span id="hud-act-name">Crossing the Danube</span>
+                <span class="act-sep">·</span>
+                <span id="hud-bpm-label">104 BPM</span>
+              </div>
+
+              <div id="boss-bar-wrap" class="boss-bar-wrap" hidden>
+                <div class="boss-header">
+                  <span class="boss-title" id="hud-boss-name">A Tél Koporsója</span>
+                  <span class="boss-seals" id="hud-boss-seals">❖ ❖ ❖</span>
+                </div>
+                <div class="meter-track boss-track">
+                  <div class="meter-fill meter-boss" id="hud-boss-fill" style="width: 100%"></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Right: Score, Combo & Quick Utility Buttons -->
+            <section class="hud-right">
+              <div class="hud-right-row">
+                <div class="hud-card hud-score-card">
+                  <div class="score-block">
+                    <span class="score-label" id="hud-score-label">Score</span>
+                    <strong class="score-value" id="hud-score-val">0</strong>
+                  </div>
+                </div>
+
+                <div class="hud-actions">
+                  <button type="button" class="icon-btn" id="hud-lang-btn" title="Switch EN/HU">EN</button>
+                  <button type="button" class="icon-btn" id="hud-mute-btn" title="Toggle Audio">♫</button>
+                  <button type="button" class="icon-btn" id="hud-codex-btn" title="Cultural Codex">📖</button>
+                  <button type="button" class="icon-btn" id="hud-pause-btn" title="Pause (Esc)">⏸</button>
+                </div>
+              </div>
+              <div class="combo-block" id="hud-combo-wrap" hidden>
+                <span class="combo-badge" id="hud-combo-val">🔥 ×2</span>
+              </div>
+            </section>
+          </header>
+
+          <!-- Contextual Act 1 Tutorial Hint Banner -->
+          <div id="tutorial-banner" class="tutorial-banner" hidden>
+            <span class="tutorial-dot">✦</span>
+            <p id="tutorial-text"></p>
+            <button type="button" class="btn-chip" id="tutorial-skip-btn">Got it</button>
+          </div>
+
+          <!-- Bottom Instrument Bar -->
+          <footer class="hud-bottom">
+            <div class="instrument-dock">
+              <div class="inst-slot" id="slot-kereplo">
+                <div class="inst-ready-bar" id="bar-kereplo"></div>
+                <span class="inst-key" id="key-kereplo">LMB / J</span>
+                <strong class="inst-name" id="name-kereplo">Kereplő</strong>
+                <span class="inst-sub" id="sub-kereplo">Clapper Cone</span>
+              </div>
+
+              <div class="inst-slot" id="slot-kolomp">
+                <div class="inst-ready-bar" id="bar-kolomp"></div>
+                <span class="inst-key" id="key-kolomp">RMB / K</span>
+                <strong class="inst-name" id="name-kolomp">Kolomp</strong>
+                <span class="inst-sub" id="sub-kolomp">Bell Chain</span>
+              </div>
+
+              <div class="inst-slot inst-slot-tulok" id="slot-tulok">
+                <div class="inst-ready-bar inst-spirit-bar" id="bar-tulok"></div>
+                <span class="inst-key" id="key-tulok">SPACE / L</span>
+                <strong class="inst-name" id="name-tulok">Tülök</strong>
+                <span class="inst-sub" id="sub-tulok">35%</span>
+              </div>
+
+              <div class="inst-slot" id="slot-dash">
+                <div class="inst-ready-bar" id="bar-dash"></div>
+                <span class="inst-key" id="key-dash">SHIFT</span>
+                <strong class="inst-name" id="name-dash">Bunda Leap</strong>
+                <span class="inst-sub" id="sub-dash">Fur Dash</span>
+              </div>
+            </div>
+          </footer>
+        </div>
+
+        <!-- ACT INTRO RIBBON -->
+        <div id="act-intro-overlay" class="act-intro-overlay" hidden>
+          <div class="act-intro-card">
+            <span class="act-kicker" id="intro-act-kicker">ACT I</span>
+            <h2 class="act-intro-title" id="intro-act-title">Crossing the Danube</h2>
+            <p class="act-intro-hu" id="intro-act-hu">Átkelés a Dunán</p>
+            <p class="act-intro-sub" id="intro-act-sub"></p>
+            <p class="act-intro-tip" id="intro-act-tip"></p>
+          </div>
+        </div>
+
+        <!-- TITLE SCREEN OVERLAY (over live animated Mohács bonfire diorama) -->
+        <section id="title-overlay" class="title-overlay" aria-label="Main Menu">
+          <div class="title-topbar">
+            <span class="heritage-pill" id="title-unesco-badge">
+              UNESCO Intangible Cultural Heritage · Mohács, Hungary
+            </span>
+            <div class="title-top-actions">
+              <button type="button" class="btn-chip" id="title-lang-btn">EN / HU</button>
+              <button type="button" class="btn-chip" id="title-mute-btn">🔊 Audio On</button>
+            </div>
+          </div>
+
+          <div class="title-hero">
+            <img src="./favicon.svg" alt="" class="title-crest" width="84" height="84" />
+            <h1 class="title-main" id="title-heading">BUSÓJÁRÁS</h1>
+            <p class="title-sub" id="title-subtitle">Echoes of Mohács</p>
+            <p class="title-tagline" id="title-tagline"></p>
+
+            <div class="title-cta-group">
+              <button type="button" class="btn-primary" id="btn-play-campaign">
+                Begin the Carnival
+              </button>
+              <button type="button" class="btn-secondary" id="btn-play-endless">
+                Endless Farsang
+              </button>
+            </div>
+
+            <div class="title-links">
+              <button type="button" class="btn-ghost" id="btn-open-codex">📖 Cultural Codex</button>
+              <button type="button" class="btn-ghost" id="btn-open-controls">🎮 How to Play</button>
+              <span class="best-score-pill" id="title-best-score" hidden></span>
+            </div>
+          </div>
+
+          <div class="title-footer-strip">
+            <span class="folk-motif-line" aria-hidden="true">❖ ✦ ❖ ✦ ❖</span>
+          </div>
+        </section>
+
+        <!-- VICTORY / DEFEAT OVERLAY -->
+        <section id="end-overlay" class="end-overlay" hidden aria-label="Run Summary">
+          <div class="end-card" id="end-card">
+            <span class="end-badge" id="end-new-best" hidden>NEW HIGH SCORE!</span>
+            <h2 class="end-title" id="end-title">SPRING IS REBORN!</h2>
+            <p class="end-subtitle" id="end-subtitle"></p>
+            <blockquote class="end-quote" id="end-quote"></blockquote>
+
+            <div class="end-stats-grid">
+              <div class="end-stat">
+                <span id="stat-score-lbl">Final Score</span>
+                <strong id="stat-score-val">0</strong>
+              </div>
+              <div class="end-stat">
+                <span id="stat-rank-lbl">Carnival Title</span>
+                <strong id="stat-rank-val">—</strong>
+              </div>
+              <div class="end-stat">
+                <span id="stat-combo-lbl">Peak Combo</span>
+                <strong id="stat-combo-val">0</strong>
+              </div>
+              <div class="end-stat">
+                <span id="stat-beats-lbl">Resonant Beats</span>
+                <strong id="stat-beats-val">0</strong>
+              </div>
+              <div class="end-stat">
+                <span id="stat-chains-lbl">Troupe Chains</span>
+                <strong id="stat-chains-val">0</strong>
+              </div>
+              <div class="end-stat">
+                <span id="stat-banished-lbl">Spirits Banished</span>
+                <strong id="stat-banished-val">0</strong>
+              </div>
+            </div>
+
+            <div class="end-actions">
+              <button type="button" class="btn-primary" id="btn-end-replay">Play Campaign Again</button>
+              <button type="button" class="btn-secondary" id="btn-end-endless">Enter Endless Farsang</button>
+              <button type="button" class="btn-ghost" id="btn-end-menu">Main Menu</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- NATIVE MODAL DIALOGS (Modern HTML <dialog>) -->
+
+    <!-- 1. Between-Act Busó Blessing Draft -->
+    <dialog id="draft-dialog" class="folk-dialog draft-dialog" closedby="none" aria-labelledby="draft-title">
+      <div class="dialog-inner">
+        <span class="dialog-kicker" id="draft-kicker">Act Cleared</span>
+        <h1 class="dialog-title" id="draft-title">Carve a Busó Blessing</h1>
+        <p class="dialog-sub" id="draft-sub"></p>
+        <div id="draft-cards" class="draft-cards"></div>
+        <p class="draft-hint" id="draft-hint"></p>
+      </div>
+    </dialog>
+
+    <!-- 2. Cultural Codex Dialog -->
+    <dialog id="codex-dialog" class="folk-dialog codex-dialog" closedby="any" aria-labelledby="codex-title">
+      <div class="dialog-inner">
+        <div class="dialog-header-row">
+          <div>
+            <h1 class="dialog-title" id="codex-title">Mohács Busójárás — Cultural Codex</h1>
+            <p class="dialog-sub" id="codex-sub"></p>
+          </div>
+          <form method="dialog">
+            <button value="close" class="btn-chip" id="codex-close-btn" autofocus>Close</button>
+          </form>
+        </div>
+        <div id="codex-list" class="codex-list"></div>
+      </div>
+    </dialog>
+
+    <!-- 3. How to Play / Controls Dialog -->
+    <dialog id="controls-dialog" class="folk-dialog controls-dialog" closedby="any" aria-labelledby="controls-title">
+      <div class="dialog-inner">
+        <div class="dialog-header-row">
+          <h1 class="dialog-title" id="controls-title">How to Play — Busójárás</h1>
+          <form method="dialog">
+            <button value="close" class="btn-chip" id="controls-close-btn" autofocus>Back</button>
+          </form>
+        </div>
+        <div id="controls-body" class="controls-body"></div>
+      </div>
+    </dialog>
+
+    <!-- 4. Pause & Settings Dialog -->
+    <dialog id="pause-dialog" class="folk-dialog pause-dialog" aria-labelledby="pause-title">
+      <div class="dialog-inner">
+        <h1 class="dialog-title" id="pause-title">Carnival Paused</h1>
+        <div class="settings-grid">
+          <label class="setting-row">
+            <span id="set-music-lbl">Folk Rhythm & Flute</span>
+            <input type="range" id="set-music-vol" min="0" max="100" value="65" />
+          </label>
+          <label class="setting-row">
+            <span id="set-sfx-lbl">Instruments & Fire SFX</span>
+            <input type="range" id="set-sfx-vol" min="0" max="100" value="80" />
+          </label>
+          <label class="setting-row setting-toggle">
+            <span id="set-shake-lbl">Reduced Screen Shake</span>
+            <input type="checkbox" id="set-reduced-shake" />
+          </label>
+          <label class="setting-row setting-toggle">
+            <span id="set-beat-lbl">Show Drum Beat Ring</span>
+            <input type="checkbox" id="set-beat-guide" checked />
+          </label>
+          <div class="setting-row">
+            <span id="set-lang-lbl">Language / Nyelv</span>
+            <button type="button" class="btn-chip" id="pause-lang-btn">EN / HU</button>
+          </div>
+        </div>
+
+        <form method="dialog" class="pause-actions">
+          <button value="resume" class="btn-primary" id="pause-resume-btn" autofocus>Resume Ritual</button>
+          <button value="codex" class="btn-secondary" id="pause-codex-btn">Cultural Codex</button>
+          <button value="restart" class="btn-ghost" id="pause-restart-btn">Restart Run</button>
+          <button value="quit" class="btn-ghost" id="pause-quit-btn">Return to Square</button>
+        </form>
+      </div>
+    </dialog>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
