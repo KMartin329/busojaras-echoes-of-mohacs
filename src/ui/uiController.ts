@@ -13,6 +13,8 @@ export class UIController {
   private lastBlessingKey = '';
   private lastLocale: Locale = 'en';
   private lastSnapshot: GameStateSnapshot;
+  private draftUnlockAt = 0;
+  private draftUnlockTimeout: number | null = null;
 
   // Containers
   private hudLayer = this.el<HTMLDivElement>('hud-layer');
@@ -206,16 +208,34 @@ export class UIController {
     });
     this.draftDialog.addEventListener('keydown', (e) => {
       if (this.game.phase !== 'draft') return;
+      if (performance.now() < this.draftUnlockAt) {
+        if (
+          e.key === '1' ||
+          e.key === '2' ||
+          e.key === '3' ||
+          e.key === 'Enter' ||
+          e.key === ' '
+        ) {
+          e.preventDefault();
+        }
+        return;
+      }
       const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : -1;
       if (idx >= 0 && idx < this.game.draftChoices.length) {
         e.preventDefault();
         const picked = this.game.draftChoices[idx];
         if (this.draftDialog.open) this.draftDialog.close();
+        (document.activeElement as HTMLElement | null)?.blur();
         this.game.selectBlessing(picked);
       }
     });
     this.draftDialog.addEventListener('close', () => {
       this.draftDialog.returnValue = '';
+      if (this.draftUnlockTimeout !== null) {
+        window.clearTimeout(this.draftUnlockTimeout);
+        this.draftUnlockTimeout = null;
+      }
+      this.el('draft-cards').classList.remove('is-locked');
     });
   }
 
@@ -439,6 +459,20 @@ export class UIController {
     }
   }
 
+  private lockDraftBriefly(): void {
+    const container = this.el('draft-cards');
+    this.draftUnlockAt = performance.now() + 1000;
+    container.classList.add('is-locked');
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (this.draftUnlockTimeout !== null) {
+      window.clearTimeout(this.draftUnlockTimeout);
+    }
+    this.draftUnlockTimeout = window.setTimeout(() => {
+      this.draftUnlockTimeout = null;
+      container.classList.remove('is-locked');
+    }, 1000);
+  }
+
   private renderDraftCards(choices: BlessingId[]): void {
     const t = TRANSLATIONS[this.game.locale];
     const container = this.el('draft-cards');
@@ -450,7 +484,6 @@ export class UIController {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'blessing-card';
-      if (idx === 0) btn.autofocus = true;
 
       btn.innerHTML = `
         <span class="blessing-symbol">${meta?.symbol ?? '✦'}</span>
@@ -460,6 +493,7 @@ export class UIController {
         <span class="blessing-hotkey">[${idx + 1}]</span>
       `;
       btn.addEventListener('click', () => {
+        if (performance.now() < this.draftUnlockAt) return;
         if (this.draftDialog.open) this.draftDialog.close();
         (document.activeElement as HTMLElement | null)?.blur();
         this.game.selectBlessing(id);
@@ -539,10 +573,12 @@ export class UIController {
     if (snap.phase === 'draft') {
       const draftKey = `${snap.draftChoices.join(',')}:${this.game.locale}`;
       if (draftKey !== this.lastDraftKey || !this.draftDialog.open) {
+        const openingFresh = !this.draftDialog.open;
         this.lastDraftKey = draftKey;
         this.renderDraftCards(snap.draftChoices);
-        if (!this.draftDialog.open) {
+        if (openingFresh) {
           this.draftDialog.showModal();
+          this.lockDraftBriefly();
         }
       }
     } else if (this.draftDialog.open) {

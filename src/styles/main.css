@@ -984,6 +984,13 @@ dialog.folk-dialog::backdrop {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 0.9rem;
   margin-top: 0.35rem;
+  transition: opacity 0.25s ease, filter 0.25s ease;
+}
+
+.draft-cards.is-locked {
+  opacity: 0.58;
+  filter: saturate(0.7);
+  pointer-events: none;
 }
 
 .blessing-card {
